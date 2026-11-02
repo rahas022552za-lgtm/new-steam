@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ระบบเช็คชื่อชั้นเรียน & กิจกรรม (Firebase Real-time & Multi-Class)</title>
+    <title>ระบบเช็คชื่อชั้นเรียน & กิจกรรม (Global Roster & Firebase Real-time)</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Chart.js CDN for statistics -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    <!-- SheetJS (xlsx) CDN for Excel Import/Export -->
+    <!-- SheetJS (xlsx) CDN for Excel/CSV Import -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <!-- Google Fonts: Prompt -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -56,12 +56,18 @@
                     </div>
                     <div>
                         <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">ระบบเช็คชื่อชั้นเรียน & กิจกรรม</h1>
-                        <p class="text-xs text-slate-500">Persistent Roster & Firebase Real-time</p>
+                        <p class="text-xs text-slate-500">Central Global Roster & Firebase Real-time</p>
                     </div>
                 </div>
 
                 <!-- Right Side: Connection Status Badge & Clock -->
                 <div class="flex items-center gap-3">
+                    <!-- Global Roster Quick Pill -->
+                    <div onclick="window.appActions.openImportModal()" class="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer hover:bg-emerald-100 transition" title="คลิกเพื่อจัดการรายชื่อส่วนกลาง">
+                        <i data-lucide="users" class="w-3.5 h-3.5 text-emerald-600"></i>
+                        <span>รายชื่อส่วนกลาง: <strong id="topRosterCount">0</strong> คน</span>
+                    </div>
+
                     <!-- Firebase Real-time Status Badge -->
                     <div id="connectionStatusBadge" class="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 transition-all">
                         <span id="connectionDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
@@ -89,18 +95,24 @@
         <!-- ================= VIEW 1: DASHBOARD / CLASS LIST ================= -->
         <section id="dashboardView" class="page-transition space-y-6">
             
-            <!-- Banner & Action Buttons -->
+            <!-- Banner & Actions (Featuring the Green Import Button & Create Class Button) -->
             <div class="bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 rounded-2xl p-6 text-white shadow-xl relative overflow-hidden flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                <div class="space-y-1 z-10 max-w-2xl">
-                    <h2 class="text-xl sm:text-2xl font-bold">การจัดการชั้นเรียน / ชมรมกิจกรรม</h2>
-                    <p class="text-xs sm:text-sm text-indigo-200">รายชื่อนักเรียนจะถูกผูกกับแต่ละชั้นเรียนอย่างถาวรใน Firebase สามารถอิมพอร์ตจากไฟล์ Excel (.xlsx, .csv) พร้อมแยกเพศอัตโนมัติ โดยไม่เขียนทับชั้นเรียนอื่น</p>
+                <div class="space-y-1.5 z-10 max-w-2xl">
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-medium border border-emerald-400/30">
+                        <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+                        <span>ระบบรายชื่อส่วนกลาง (Single Global Roster)</span>
+                    </div>
+                    <h2 class="text-xl sm:text-2xl font-bold">การจัดการชั้นเรียน & กิจกรรม</h2>
+                    <p class="text-xs sm:text-sm text-indigo-200">
+                        อิมพอร์ตรายชื่อนักเรียนผ่านปุ่มสีเขียวเพียงครั้งเดียว รายชื่อจะถูกบันทึกเป็นฐานข้อมูลส่วนกลางและนำไปใช้เช็คชื่อในทุกห้องเรียน (เช่น Steam week1, Steam week2) โดยอัตโนมัติ
+                    </p>
                 </div>
 
-                <!-- Action Button Group: Import & Create Class -->
+                <!-- Action Button Group: Green Import Button + Create Class Button -->
                 <div class="flex flex-wrap items-center gap-2.5 z-10">
-                    <!-- NEW: Import Student Roster Button -->
-                    <button onclick="window.appActions.openImportModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-2.5 rounded-xl text-sm shadow-lg flex items-center gap-2 transition border border-emerald-400/30 whitespace-nowrap">
-                        <i data-lucide="file-up" class="w-5 h-5"></i>
+                    <!-- SINGLE ROSTER ENTRY POINT: Green Import Button -->
+                    <button onclick="window.appActions.openImportModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-2.5 rounded-xl text-sm shadow-lg flex items-center gap-2 transition border border-emerald-400/40 whitespace-nowrap group">
+                        <i data-lucide="file-up" class="w-5 h-5 group-hover:-translate-y-0.5 transition-transform"></i>
                         <span>อิมพอร์ตรายชื่อนักเรียน</span>
                     </button>
 
@@ -112,16 +124,41 @@
                 </div>
             </div>
 
+            <!-- Global Roster Status Card -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+                        <i data-lucide="users" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h3 class="text-sm sm:text-base font-bold text-slate-900">ฐานข้อมูลรายชื่อนักเรียนส่วนกลาง (Global Roster)</h3>
+                            <span id="bannerRosterStatusBadge" class="text-[11px] px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-semibold">พร้อมใช้งาน</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            มีนักเรียนในระบบทั้งหมด <strong id="bannerTotalCount" class="text-slate-800 font-bold">0</strong> คน 
+                            (<span id="bannerMaleCount" class="text-blue-600 font-medium">ชาย 0</span> / 
+                            <span id="bannerFemaleCount" class="text-pink-600 font-medium">หญิง 0</span>) — ใช้ร่วมกันทุกชั้นเรียน
+                        </p>
+                    </div>
+                </div>
+
+                <button onclick="window.appActions.openImportModal()" class="text-xs bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 px-3.5 py-2 rounded-xl border border-slate-200 hover:border-emerald-200 transition font-medium flex items-center gap-1.5 whitespace-nowrap">
+                    <i data-lucide="upload" class="w-4 h-4 text-emerald-600"></i>
+                    อิมพอร์ต / อัปเดตรายชื่อใหม่
+                </button>
+            </div>
+
             <!-- Class Cards Section -->
             <div>
                 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
                     <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
                         <i data-lucide="school" class="w-5 h-5 text-indigo-600"></i>
-                        รายการชั้นเรียนทั้งหมด (<span id="classListCount">0</span>)
+                        รายการชั้นเรียน / กิจกรรมทั้งหมด (<span id="classListCount">0</span>)
                     </h3>
                     <div class="text-xs text-slate-500 flex items-center gap-1.5">
                         <i data-lucide="database" class="w-4 h-4 text-emerald-600"></i>
-                        <span>ข้อมูลแยกตาม Class ID ปลอดภัย 100% ไม่เขียนทับกัน</span>
+                        <span>ประวัติการเช็คชื่อแยกตามห้องและวันที่โดยอัตโนมัติ</span>
                     </div>
                 </div>
 
@@ -150,15 +187,10 @@
                         <i data-lucide="folder-plus" class="w-8 h-8"></i>
                     </div>
                     <p class="text-base font-semibold text-slate-700">ยังไม่มีชั้นเรียนในระบบ</p>
-                    <p class="text-xs text-slate-400 max-w-sm mx-auto">กดปุ่ม "สร้างชั้นเรียนใหม่" หรือ "อิมพอร์ตรายชื่อนักเรียน" ด้านบนเพื่อเริ่มใช้งาน</p>
-                    <div class="flex justify-center gap-2 pt-2">
-                        <button onclick="window.appActions.openImportModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-2 rounded-xl text-xs transition inline-flex items-center gap-1.5 shadow-sm">
-                            <i data-lucide="file-up" class="w-4 h-4"></i> อิมพอร์ตจากไฟล์ Excel
-                        </button>
-                        <button onclick="window.appActions.openCreateClassModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-4 py-2 rounded-xl text-xs transition inline-flex items-center gap-1.5 shadow-sm">
-                            <i data-lucide="plus" class="w-4 h-4"></i> สร้างชั้นเรียนใหม่
-                        </button>
-                    </div>
+                    <p class="text-xs text-slate-400 max-w-sm mx-auto">กดปุ่ม "สร้างชั้นเรียนใหม่" เช่น Steam week1, Steam week2 เพื่อเริ่มเปิดรอบเช็คชื่อ</p>
+                    <button onclick="window.appActions.openCreateClassModal()" class="mt-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-4 py-2 rounded-xl text-xs transition inline-flex items-center gap-1.5 shadow-sm">
+                        <i data-lucide="plus" class="w-4 h-4"></i> สร้างชั้นเรียนแรก
+                    </button>
                 </div>
             </div>
         </section>
@@ -179,8 +211,10 @@
                             <span id="currentTeacherName" class="text-xs px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 font-medium border border-indigo-100">ครูประจำชั้น</span>
                         </div>
                         <p class="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
-                            <i data-lucide="users" class="w-3.5 h-3.5 text-slate-400"></i>
-                            บัญชีรายชื่อถาวรที่กำลังใช้งาน: <span id="headerStudentCount" class="font-semibold text-slate-700">0</span> คน
+                            <i data-lucide="database" class="w-3.5 h-3.5 text-emerald-600"></i>
+                            โหลดรายชื่อส่วนกลางอัตโนมัติ: <span id="headerStudentCount" class="font-bold text-slate-800">0</span> คน
+                            (<span id="headerMaleCount" class="text-blue-600 font-medium">ชาย 0</span> / 
+                            <span id="headerFemaleCount" class="text-pink-600 font-medium">หญิง 0</span>)
                         </p>
                     </div>
                 </div>
@@ -200,18 +234,6 @@
                             วันนี้
                         </button>
                     </div>
-
-                    <!-- Import into this class button -->
-                    <button onclick="window.appActions.openImportModal(window.appState.currentClassId)" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-xl text-xs font-medium transition flex items-center gap-1.5 whitespace-nowrap">
-                        <i data-lucide="file-up" class="w-4 h-4"></i>
-                        <span>อิมพอร์ตเพิ่ม</span>
-                    </button>
-
-                    <!-- Manage Roster Button -->
-                    <button onclick="window.appActions.openRosterModal()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-xl text-xs font-medium transition flex items-center gap-1.5 whitespace-nowrap">
-                        <i data-lucide="user-cog" class="w-4 h-4 text-indigo-600"></i>
-                        <span>จัดการรายชื่อ</span>
-                    </button>
 
                     <!-- Mark All Present Button -->
                     <button onclick="window.appActions.markAllPresent()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-xl text-xs font-medium shadow transition flex items-center gap-1.5 whitespace-nowrap">
@@ -305,17 +327,13 @@
                     </button>
                 </div>
 
-                <!-- Search input & Add student -->
-                <div class="flex items-center gap-2 w-full md:w-auto">
-                    <div class="relative w-full md:w-64">
+                <!-- Search input -->
+                <div class="w-full md:w-72">
+                    <div class="relative w-full">
                         <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
                         <input type="text" id="searchInput" onkeyup="window.appActions.handleSearch()" placeholder="ค้นชื่อ หรือ รหัสนักเรียน..." 
                             class="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
                     </div>
-                    <button onclick="window.appActions.addNewStudentPrompt()" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium px-3 py-1.5 rounded-xl text-xs flex items-center gap-1 border border-indigo-200 transition whitespace-nowrap">
-                        <i data-lucide="user-plus" class="w-4 h-4"></i>
-                        เพิ่มคน
-                    </button>
                 </div>
             </div>
 
@@ -330,7 +348,7 @@
                                 <th class="py-3.5 px-4">ชื่อ - นามสกุล</th>
                                 <th class="py-3.5 px-4 w-24 text-center">เพศ</th>
                                 <th class="py-3.5 px-4 w-28 text-center">สถานะ</th>
-                                <th class="py-3.5 px-4 w-72 text-center">การเช็คชื่อ (Real-time Action)</th>
+                                <th class="py-3.5 px-4 w-72 text-center">การเช็คชื่อ (Action)</th>
                             </tr>
                         </thead>
                         <tbody id="studentTableBody" class="divide-y divide-slate-100 text-sm">
@@ -340,9 +358,13 @@
                 </div>
 
                 <!-- Empty State for Table -->
-                <div id="emptyState" class="hidden py-12 text-center text-slate-400">
+                <div id="emptyState" class="hidden py-12 text-center text-slate-400 space-y-2">
                     <i data-lucide="users" class="w-12 h-12 mx-auto mb-2 opacity-40"></i>
-                    <p class="text-sm font-medium">ไม่พบข้อมูลนักเรียนตามเงื่อนไขที่คุณค้นหา</p>
+                    <p class="text-sm font-medium text-slate-600">ไม่พบข้อมูลนักเรียนในระบบ</p>
+                    <p class="text-xs text-slate-400">กรุณากดปุ่มสีเขียว "อิมพอร์ตรายชื่อนักเรียน" บนแบนเนอร์เพื่อนำเข้ารายชื่อเข้าสู่ระบบส่วนกลาง</p>
+                    <button onclick="window.appActions.openImportModal()" class="mt-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-2 rounded-xl text-xs transition inline-flex items-center gap-1.5 shadow-sm">
+                        <i data-lucide="file-up" class="w-4 h-4"></i> อิมพอร์ตรายชื่อนักเรียนส่วนกลาง
+                    </button>
                 </div>
             </div>
 
@@ -392,9 +414,9 @@
 
     </main>
 
-    <!-- ================= MODAL 1: CREATE CLASS MODAL ================= -->
+    <!-- ================= MODAL 1: CREATE CLASS MODAL (NO STUDENT INPUTS) ================= -->
     <div id="createClassModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden modal-backdrop">
-        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
             <div class="flex justify-between items-center border-b border-slate-100 pb-3">
                 <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
                     <i data-lucide="plus-circle" class="w-5 h-5 text-indigo-600"></i>
@@ -408,32 +430,22 @@
             <form id="createClassForm" onsubmit="window.appActions.handleCreateClass(event)" class="space-y-4">
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อชั้นเรียน / กิจกรรม <span class="text-rose-500">*</span></label>
-                    <input type="text" id="newClassName" required placeholder="เช่น ม.5/1 หรือ ชมรม STEM Robotics" class="w-full text-sm px-3.5 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    <input type="text" id="newClassName" required placeholder="เช่น Steam week1 หรือ ชมรม STEM" class="w-full text-sm px-3.5 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อครูประจำชั้น / ผู้รับผิดชอบ</label>
-                    <input type="text" id="newTeacherName" placeholder="เช่น ครูสมชาย ใจดี" class="w-full text-sm px-3.5 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    <input type="text" id="newTeacherName" placeholder="เช่น ครูสมชาย ใจดี" class="w-full text-sm px-3.5 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                 </div>
 
-                <div>
-                    <div class="flex justify-between items-center mb-1">
-                        <label class="block text-xs font-semibold text-slate-700">รายชื่อนักเรียนเริ่มต้น (บันทึกเป็นรายชื่อถาวร)</label>
-                        <span id="parsedStudentPreview" class="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">ตรวจพบ 0 คน</span>
-                    </div>
-                    <p class="text-[11px] text-slate-400 mb-1.5">รูปแบบ: รหัส, ชื่อ-นามสกุล, เพศ(M/F) — 1 บรรทัดต่อ 1 คน เช่น <code class="bg-slate-100 px-1 py-0.5 rounded text-slate-600">1001, นายสมศักดิ์ รักดี, M</code></p>
-                    <textarea id="rawStudentList" rows="5" oninput="window.appActions.updateParsedPreview()" 
-                        placeholder="1001, เด็กชาย กิตติพงษ์ สุขใจ, M&#10;1002, เด็กชาย ณัฐวุฒิ มีมาก, M&#10;1003, เด็กหญิง ชลธิชา เลิศอนันต์, F" 
-                        class="w-full text-xs p-3 border border-slate-200 rounded-xl font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
-                </div>
-
-                <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3 text-xs text-indigo-800 space-y-1">
-                    <p class="font-medium flex items-center gap-1.5">
-                        <i data-lucide="info" class="w-4 h-4 text-indigo-600"></i>
-                        รายชื่อจะถูกบันทึกผูกกับชั้นเรียนนี้อย่างถาวรใน Firebase
+                <!-- Central Roster Info Note -->
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-xs text-emerald-800 space-y-1">
+                    <p class="font-semibold flex items-center gap-1.5">
+                        <i data-lucide="database" class="w-4 h-4 text-emerald-600"></i>
+                        ใช้รายชื่อนักเรียนส่วนกลางอัตโนมัติ
                     </p>
-                    <p class="text-[11px] text-indigo-600/90 pl-5.5">
-                        ทุกครั้งที่เปิดเช็คชื่อในวันใดก็ตาม รายชื่อเหล่านี้จะถูกโหลดขึ้นมาอัตโนมัติ โดยไม่ต้องพิมพ์หรือนำเข้าใหม่อีก
+                    <p class="text-[11px] text-emerald-700 leading-relaxed">
+                        ชั้นเรียนนี้จะดึงรายชื่อจากฐานข้อมูลส่วนกลาง (<strong id="modalGlobalRosterCount">0</strong> คน) มาใช้เช็คชื่อโดยอัตโนมัติ ไม่ต้องกรอกรายชื่อซ้ำ
                     </p>
                 </div>
 
@@ -441,76 +453,114 @@
                     <button type="button" onclick="window.appActions.closeCreateClassModal()" class="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition">ยกเลิก</button>
                     <button type="submit" id="btnSubmitCreateClass" class="px-4 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md transition flex items-center gap-1.5">
                         <i data-lucide="check" class="w-4 h-4"></i>
-                        สร้างชั้นเรียนและบันทึก
+                        สร้างชั้นเรียน
                     </button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- ================= MODAL 2: MANAGE PERMANENT ROSTER MODAL ================= -->
-    <div id="manageRosterModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden modal-backdrop">
-        <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
+    <!-- ================= MODAL 2: SINGLE ENTRY POINT: IMPORT GLOBAL ROSTER (EXCEL / CSV) ================= -->
+    <div id="importModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden modal-backdrop">
+        <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[92vh] flex flex-col">
+            <!-- Modal Header -->
             <div class="flex justify-between items-center border-b border-slate-100 pb-3">
-                <div>
-                    <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
-                        <i data-lucide="users" class="w-5 h-5 text-indigo-600"></i>
-                        จัดการรายชื่อนักเรียนถาวร: <span id="rosterModalClassName" class="text-indigo-600 font-semibold"></span>
-                    </h3>
-                    <p class="text-xs text-slate-500">รายชื่อนี้จะปรากฏในทุกวันที่มีการเช็คชื่อของห้องนี้</p>
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">อิมพอร์ตรายชื่อนักเรียนส่วนกลาง (Excel / CSV)</h3>
+                        <p class="text-xs text-slate-500">บันทึกเป็นฐานข้อมูลส่วนกลาง เพื่อนำไปใช้กับทุกชั้นเรียน/ทุกสัปดาห์</p>
+                    </div>
                 </div>
-                <button onclick="window.appActions.closeRosterModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                <button onclick="window.appActions.closeImportModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
 
-            <!-- Quick Add Single Student Form -->
-            <form onsubmit="window.appActions.handleAddStudentToRoster(event)" class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                <div class="sm:col-span-3">
-                    <input type="text" id="rosterAddId" placeholder="รหัสนักเรียน *" required class="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500">
-                </div>
-                <div class="sm:col-span-5">
-                    <input type="text" id="rosterAddName" placeholder="ชื่อ-นามสกุล *" required class="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500">
-                </div>
-                <div class="sm:col-span-2">
-                    <select id="rosterAddGender" class="w-full text-xs px-2 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500">
-                        <option value="M">ชาย ♂</option>
-                        <option value="F">หญิง ♀</option>
-                    </select>
-                </div>
-                <div class="sm:col-span-2">
-                    <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium py-2 rounded-lg transition shadow-xs">
-                        + เพิ่มเข้าห้อง
-                    </button>
-                </div>
-            </form>
+            <!-- Modal Body (Scrollable) -->
+            <div class="flex-1 overflow-y-auto space-y-4 pr-1">
+                <!-- File Dropzone & Template Download Link -->
+                <div>
+                    <div class="flex justify-between items-center mb-1.5">
+                        <label class="block text-xs font-semibold text-slate-700">อัปโหลดไฟล์รายชื่อ (.xlsx, .xls, .csv, .txt)</label>
+                        <button type="button" onclick="window.appActions.downloadSampleExcelTemplate()" class="text-[11px] text-emerald-700 hover:text-emerald-800 font-medium hover:underline flex items-center gap-1">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> ดาวน์โหลดตัวอย่างไฟล์ Excel (.xlsx)
+                        </button>
+                    </div>
 
-            <!-- Current Permanent Students List Table -->
-            <div class="flex-1 overflow-y-auto border border-slate-200 rounded-xl">
-                <table class="w-full text-left text-xs">
-                    <thead class="bg-slate-50 text-slate-500 uppercase font-semibold sticky top-0 border-b border-slate-200">
-                        <tr>
-                            <th class="py-2.5 px-3 w-10 text-center">#</th>
-                            <th class="py-2.5 px-3 w-28">รหัสประจำตัว</th>
-                            <th class="py-2.5 px-3">ชื่อ - นามสกุล</th>
-                            <th class="py-2.5 px-3 w-20 text-center">เพศ</th>
-                            <th class="py-2.5 px-3 w-16 text-center">จัดการ</th>
-                        </tr>
-                    </thead>
-                    <tbody id="rosterTableBody" class="divide-y divide-slate-100">
-                        <!-- Roster Rows -->
-                    </tbody>
-                </table>
+                    <div id="importDropzone" onclick="document.getElementById('importFileInput').click()" class="border-2 border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50/30 rounded-2xl p-6 text-center cursor-pointer transition-all space-y-2">
+                        <input type="file" id="importFileInput" onchange="window.appActions.handleFileSelected(event)" accept=".xlsx,.xls,.csv,.txt" class="hidden">
+                        <div class="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto">
+                            <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+                        </div>
+                        <div class="space-y-0.5">
+                            <p class="text-xs font-semibold text-slate-700" id="importFilePrompt">คลิกเพื่อเลือกไฟล์ หรือลากไฟล์มาวางที่นี่</p>
+                            <p class="text-[11px] text-slate-400">ตรวจจับคอลัมน์อัตโนมัติ: รหัสประจำตัว, ชื่อ-นามสกุล, เพศ (M/F หรือ ช/ญ)</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Import Mode Strategy -->
+                <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
+                    <label class="block text-xs font-semibold text-slate-700">รูปแบบการบันทึกฐานข้อมูลส่วนกลาง:</label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <label class="flex items-start gap-2 p-2.5 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-emerald-400 has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50/30">
+                            <input type="radio" name="importMode" value="merge" checked class="mt-0.5 text-emerald-600 focus:ring-emerald-500">
+                            <div>
+                                <span class="font-semibold text-slate-800 block">ผสานข้อมูล (Append & Merge)</span>
+                                <span class="text-[11px] text-slate-500 block">เพิ่มนักเรียนใหม่ และอัปเดตคนเดิมโดยไม่ลบรายชื่อเดิม</span>
+                            </div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2.5 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-amber-400 has-[:checked]:border-amber-600 has-[:checked]:bg-amber-50/30">
+                            <input type="radio" name="importMode" value="replace" class="mt-0.5 text-amber-600 focus:ring-amber-500">
+                            <div>
+                                <span class="font-semibold text-slate-800 block">แทนที่รายชื่อส่วนกลางใหม่ทั้งหมด (Replace)</span>
+                                <span class="text-[11px] text-slate-500 block">ล้างรายชื่อส่วนกลางเดิมและใช้เฉพาะรายชื่อในไฟล์นี้</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Live Parse Preview & Gender Segmentation Result -->
+                <div id="importPreviewSection" class="hidden space-y-2.5">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                        <span class="text-xs font-semibold text-slate-700">ผลการประมวลผลและการแยกเพศ (Preview):</span>
+                        <div class="flex items-center gap-1.5 text-xs">
+                            <span id="previewTotalBadge" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-0.5 rounded-md font-medium">ทั้งหมด 0 คน</span>
+                            <span id="previewMaleBadge" class="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded-md font-medium">ชาย ♂ 0 คน</span>
+                            <span id="previewFemaleBadge" class="bg-pink-50 text-pink-700 border border-pink-200 px-2.5 py-0.5 rounded-md font-medium">หญิง ♀ 0 คน</span>
+                        </div>
+                    </div>
+
+                    <div class="max-h-52 overflow-y-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 text-slate-500 uppercase sticky top-0 border-b border-slate-200">
+                                <tr>
+                                    <th class="py-2.5 px-3 w-10 text-center">#</th>
+                                    <th class="py-2.5 px-3 w-28">รหัสประจำตัว</th>
+                                    <th class="py-2.5 px-3">ชื่อ - นามสกุล</th>
+                                    <th class="py-2.5 px-3 w-24 text-center">เพศที่แยกได้</th>
+                                </tr>
+                            </thead>
+                            <tbody id="importPreviewTableBody" class="divide-y divide-slate-100">
+                                <!-- Preview rows injected via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
 
-            <div class="flex justify-between items-center pt-2 border-t border-slate-100 text-xs">
-                <span class="text-slate-500">รวมนักเรียนถาวร: <strong id="rosterCount">0</strong> คน</span>
-                <div class="flex gap-2">
-                    <button onclick="window.appActions.openImportModal(window.activeRosterClassId)" class="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 rounded-xl transition flex items-center gap-1">
-                        <i data-lucide="file-up" class="w-3.5 h-3.5"></i> อิมพอร์ตไฟล์เพิ่ม
-                    </button>
-                    <button onclick="window.appActions.closeRosterModal()" class="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition">ปิดหน้าต่าง</button>
-                </div>
+            <!-- Footer Buttons -->
+            <div class="flex justify-between items-center pt-3 border-t border-slate-100">
+                <button type="button" onclick="window.appActions.closeImportModal()" class="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition">
+                    ยกเลิก
+                </button>
+                <button type="button" id="btnConfirmImport" onclick="window.appActions.confirmImportGlobalRoster()" disabled class="px-5 py-2 text-xs font-medium bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-xl shadow-md transition flex items-center gap-1.5">
+                    <i data-lucide="check" class="w-4 h-4"></i>
+                    <span>บันทึกลงฐานข้อมูลส่วนกลาง</span>
+                </button>
             </div>
         </div>
     </div>
@@ -550,143 +600,6 @@
         </div>
     </div>
 
-    <!-- ================= MODAL 4: IMPORT STUDENT ROSTER (EXCEL / CSV / TEXT) ================= -->
-    <div id="importRosterModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden modal-backdrop">
-        <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[92vh] flex flex-col">
-            <!-- Modal Header -->
-            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                        <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
-                    </div>
-                    <div>
-                        <h3 class="text-lg font-bold text-slate-900">อิมพอร์ตรายชื่อนักเรียน (Excel / CSV / Text)</h3>
-                        <p class="text-xs text-slate-500">แยกเพศ ชาย-หญิง อัตโนมัติ พร้อมผูกกับชั้นเรียนที่เลือกโดยไม่กระทบห้องอื่น</p>
-                    </div>
-                </div>
-                <button onclick="window.appActions.closeImportModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
-            </div>
-
-            <!-- Modal Body (Scrollable) -->
-            <div class="flex-1 overflow-y-auto space-y-4 pr-1">
-                <!-- Target Class Selector -->
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">
-                        เลือกชั้นเรียนเป้าหมายที่ต้องการนำเข้า <span class="text-rose-500">*</span>
-                    </label>
-                    <select id="importTargetClassSelect" onchange="window.appActions.handleImportTargetChange()" class="w-full text-xs font-medium px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none">
-                        <!-- Populated dynamically via JS -->
-                    </select>
-                </div>
-
-                <!-- Conditional New Class Input Fields (revealed when user selects "สร้างเป็นชั้นเรียนใหม่จากไฟล์นี้") -->
-                <div id="importNewClassFields" class="hidden p-3.5 bg-indigo-50/70 border border-indigo-100 rounded-xl space-y-3">
-                    <div class="text-xs font-semibold text-indigo-900 flex items-center gap-1.5">
-                        <i data-lucide="plus-circle" class="w-4 h-4 text-indigo-600"></i>
-                        สร้างชั้นเรียนใหม่จากไฟล์ที่นำเข้า
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-[11px] font-semibold text-slate-700 mb-1">ชื่อชั้นเรียนใหม่ <span class="text-rose-500">*</span></label>
-                            <input type="text" id="importNewClassName" placeholder="เช่น ม.4/1 หรือ ชมรมหุ่นยนต์" class="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500">
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-semibold text-slate-700 mb-1">ชื่อครูประจำชั้น / ผู้รับผิดชอบ</label>
-                            <input type="text" id="importNewTeacherName" placeholder="เช่น ครูสมหมาย สุขใจ" class="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- File Dropzone & Template Download Link -->
-                <div>
-                    <div class="flex justify-between items-center mb-1.5">
-                        <label class="block text-xs font-semibold text-slate-700">อัปโหลดไฟล์รายชื่อ (.xlsx, .xls, .csv, .txt)</label>
-                        <button type="button" onclick="window.appActions.downloadSampleExcelTemplate()" class="text-[11px] text-emerald-700 hover:text-emerald-800 font-medium hover:underline flex items-center gap-1">
-                            <i data-lucide="download" class="w-3.5 h-3.5"></i> ดาวน์โหลดตัวอย่างไฟล์ Excel (.xlsx)
-                        </button>
-                    </div>
-
-                    <div id="importDropzone" onclick="document.getElementById('importFileInput').click()" class="border-2 border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50/30 rounded-2xl p-5 text-center cursor-pointer transition-all space-y-2">
-                        <input type="file" id="importFileInput" onchange="window.appActions.handleFileSelected(event)" accept=".xlsx,.xls,.csv,.txt" class="hidden">
-                        <div class="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto">
-                            <i data-lucide="upload-cloud" class="w-6 h-6"></i>
-                        </div>
-                        <div class="space-y-0.5">
-                            <p class="text-xs font-semibold text-slate-700" id="importFilePrompt">คลิกเพื่อเลือกไฟล์ หรือลากไฟล์มาวางที่นี่</p>
-                            <p class="text-[11px] text-slate-400">รองรับคอลัมน์: รหัสประจำตัว, ชื่อ-นามสกุล, เพศ (M/F หรือ ช/ญ)</p>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Import Mode Strategy (Prevents Overwriting Bug!) -->
-                <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
-                    <label class="block text-xs font-semibold text-slate-700">โหมดการนำเข้าข้อมูล (Data Merge Strategy):</label>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                        <label class="flex items-start gap-2 p-2.5 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-emerald-400 has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50/30">
-                            <input type="radio" name="importMode" value="merge" checked class="mt-0.5 text-emerald-600 focus:ring-emerald-500">
-                            <div>
-                                <span class="font-semibold text-slate-800 block">ผสานข้อมูล (Append & Merge) — แนะนำ</span>
-                                <span class="text-[11px] text-slate-500 block">เพิ่มนักเรียนใหม่ และอัปเดตข้อมูลเดิม ไม่ลบรายชื่อที่มีอยู่เดิม</span>
-                            </div>
-                        </label>
-                        <label class="flex items-start gap-2 p-2.5 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-amber-400 has-[:checked]:border-amber-600 has-[:checked]:bg-amber-50/30">
-                            <input type="radio" name="importMode" value="replace" class="mt-0.5 text-amber-600 focus:ring-amber-500">
-                            <div>
-                                <span class="font-semibold text-slate-800 block">แทนที่เฉพาะห้องนี้ (Replace for this class)</span>
-                                <span class="text-[11px] text-slate-500 block">แทนที่รายชื่อใหม่เฉพาะในห้องนี้ (ไม่กระทบห้องอื่น 100%)</span>
-                            </div>
-                        </label>
-                    </div>
-                    <div class="text-[11px] text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5">
-                        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600 shrink-0"></i>
-                        <span>ระบบบันทึกแยกตาม Class ID เฉพาะห้องที่เลือก <strong>ไม่มีวันเขียนทับหรือลบชั้นเรียนอื่น</strong>ใน Firebase อย่างเด็ดขาด</span>
-                    </div>
-                </div>
-
-                <!-- Live Parse Preview & Gender Segmentation Result -->
-                <div id="importPreviewSection" class="hidden space-y-2.5">
-                    <div class="flex flex-wrap justify-between items-center gap-2">
-                        <span class="text-xs font-semibold text-slate-700">ผลการประมวลผลและการแยกเพศ (Preview):</span>
-                        <div class="flex items-center gap-1.5 text-xs">
-                            <span id="previewTotalBadge" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-0.5 rounded-md font-medium">ทั้งหมด 0 คน</span>
-                            <span id="previewMaleBadge" class="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded-md font-medium">ชาย ♂ 0 คน</span>
-                            <span id="previewFemaleBadge" class="bg-pink-50 text-pink-700 border border-pink-200 px-2.5 py-0.5 rounded-md font-medium">หญิง ♀ 0 คน</span>
-                        </div>
-                    </div>
-
-                    <div class="max-h-48 overflow-y-auto border border-slate-200 rounded-xl">
-                        <table class="w-full text-left text-xs">
-                            <thead class="bg-slate-50 text-slate-500 uppercase sticky top-0 border-b border-slate-200">
-                                <tr>
-                                    <th class="py-2 px-3 w-10 text-center">#</th>
-                                    <th class="py-2 px-3 w-28">รหัสประจำตัว</th>
-                                    <th class="py-2 px-3">ชื่อ - นามสกุล</th>
-                                    <th class="py-2 px-3 w-24 text-center">เพศที่แยกได้</th>
-                                </tr>
-                            </thead>
-                            <tbody id="importPreviewTableBody" class="divide-y divide-slate-100">
-                                <!-- Preview rows injected via JS -->
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Footer Buttons -->
-            <div class="flex justify-between items-center pt-3 border-t border-slate-100">
-                <button type="button" onclick="window.appActions.closeImportModal()" class="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition">
-                    ยกเลิก
-                </button>
-                <button type="button" id="btnConfirmImport" onclick="window.appActions.confirmImportRoster()" disabled class="px-5 py-2 text-xs font-medium bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-xl shadow-md transition flex items-center gap-1.5">
-                    <i data-lucide="check" class="w-4 h-4"></i>
-                    <span>ยืนยันการนำเข้าข้อมูล</span>
-                </button>
-            </div>
-        </div>
-    </div>
-
     <!-- TOAST NOTIFICATION -->
     <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-xl shadow-xl transition-all duration-300 opacity-0 pointer-events-none translate-y-3 z-50 flex items-center gap-2">
         <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400"></i>
@@ -722,6 +635,7 @@
         };
 
         const LOCAL_STORAGE_KEY_CONFIG = "stem_attendance_firebase_config";
+        const LOCAL_STORAGE_KEY_GLOBAL_ROSTER = "stem_attendance_global_roster";
         const LOCAL_STORAGE_KEY_CLASSES = "stem_attendance_cached_classes";
         const LOCAL_STORAGE_KEY_ATTENDANCE = "stem_attendance_cached_logs";
 
@@ -763,21 +677,21 @@
 
         /* ================= 2. APPLICATION STATE ================= */
         const state = {
-            classes: [],                  // Array of { id, name, teacher, students: [...], createdAt }
+            globalRoster: [],             // CENTRAL STUDENT ROSTER: [{ id, name, gender }]
+            classes: [],                  // Array of { id, name, teacher, createdAt }
             currentClassId: null,         // Currently opened class ID
             selectedDate: getTodayDateString(), // YYYY-MM-DD
             currentAttendanceRecords: {}, // { [studentId]: 'present' | 'late' | 'leave' | 'absent' }
             currentFilter: 'all',         // 'all' | 'male' | 'female' | 'present' | 'unmarked'
             searchQuery: '',
             chartInstance: null,
+            unsubscribeGlobalRoster: null,// Real-time listener for central roster
             unsubscribeClasses: null,     // Real-time listener for classes
             unsubscribeAttendance: null,  // Real-time listener for active attendance date
             parsedImportStudents: []      // Temporary buffer for imported students
         };
 
-        // Expose state globally for easy access
         window.appState = state;
-        let activeRosterClassId = null;
 
         function getTodayDateString() {
             const today = new Date();
@@ -799,10 +713,13 @@
             // Initialize Firebase
             const initialized = initFirebaseConnection();
             if (initialized && dbInstance) {
+                setupGlobalRosterRealtimeListener();
                 setupClassesRealtimeListener();
             } else {
                 updateConnectionUI('local');
+                loadGlobalRosterFromLocalStorage();
                 loadClassesFromLocalStorage();
+                updateRosterUIStats();
                 renderDashboard();
             }
         });
@@ -854,6 +771,41 @@
         }
 
         /**
+         * Subscribe to CENTRAL GLOBAL ROSTER in Firestore: `system/globalRoster`
+         */
+        function setupGlobalRosterRealtimeListener() {
+            try {
+                const rosterDocRef = doc(dbInstance, "system", "globalRoster");
+                state.unsubscribeGlobalRoster = onSnapshot(rosterDocRef, (docSnap) => {
+                    if (docSnap.exists() && Array.isArray(docSnap.data().students)) {
+                        state.globalRoster = docSnap.data().students;
+                    } else {
+                        // Seed fallback if empty
+                        if (state.globalRoster.length === 0) {
+                            loadGlobalRosterFromLocalStorage();
+                        }
+                    }
+                    saveGlobalRosterToLocalStorage(state.globalRoster);
+                    updateRosterUIStats();
+                    renderDashboard();
+
+                    if (state.currentClassId) {
+                        renderAttendanceTable();
+                        updateStatsAndSummary();
+                    }
+                }, (error) => {
+                    console.warn("Global roster onSnapshot error:", error);
+                    loadGlobalRosterFromLocalStorage();
+                    updateRosterUIStats();
+                });
+            } catch (err) {
+                console.error("Could not bind global roster listener:", err);
+                loadGlobalRosterFromLocalStorage();
+                updateRosterUIStats();
+            }
+        }
+
+        /**
          * Subscribe to Firestore `classes` collection in real-time
          */
         function setupClassesRealtimeListener() {
@@ -869,26 +821,15 @@
                             id: docSnap.id,
                             name: data.name || 'ไม่มีชื่อชั้นเรียน',
                             teacher: data.teacher || 'ไม่ระบุผู้ดูแล',
-                            students: Array.isArray(data.students) ? data.students : [],
                             createdAt: data.createdAt || null
                         });
                     });
 
-                    // Sort by name or creation
+                    // Sort by name
                     loaded.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
                     state.classes = loaded;
                     saveClassesToLocalStorage(loaded);
                     renderDashboard();
-
-                    // If currently inside attendance view, keep current class updated
-                    if (state.currentClassId) {
-                        const activeCls = state.classes.find(c => c.id === state.currentClassId);
-                        if (activeCls) {
-                            document.getElementById('headerStudentCount').innerText = activeCls.students.length;
-                            renderAttendanceTable();
-                            updateStatsAndSummary();
-                        }
-                    }
                 }, (error) => {
                     console.error("Firestore onSnapshot error:", error);
                     updateConnectionUI('local');
@@ -896,7 +837,7 @@
                     renderDashboard();
                 });
             } catch (err) {
-                console.error("Could not bind real-time listener:", err);
+                console.error("Could not bind classes listener:", err);
                 updateConnectionUI('local');
                 loadClassesFromLocalStorage();
                 renderDashboard();
@@ -907,7 +848,6 @@
          * Subscribe to real-time daily attendance document: `classes/{classId}/attendance/{date}`
          */
         function setupAttendanceRealtimeListener(classId, dateStr) {
-            // Unsubscribe existing listener if any
             if (state.unsubscribeAttendance) {
                 state.unsubscribeAttendance();
                 state.unsubscribeAttendance = null;
@@ -947,41 +887,46 @@
         }
 
         /* ================= 4. LOCAL STORAGE FALLBACK HELPERS ================= */
+        function loadGlobalRosterFromLocalStorage() {
+            try {
+                const saved = localStorage.getItem(LOCAL_STORAGE_KEY_GLOBAL_ROSTER);
+                if (saved) {
+                    state.globalRoster = JSON.parse(saved);
+                } else {
+                    // Initial Default Students
+                    state.globalRoster = [
+                        { id: "1001", name: "เด็กชาย กิตติพงษ์ สุขใจ", gender: "M" },
+                        { id: "1002", name: "เด็กชาย ณัฐวุฒิ มีมาก", gender: "M" },
+                        { id: "1003", name: "เด็กหญิง ชลธิชา เลิศอนันต์", gender: "F" },
+                        { id: "1004", name: "เด็กชาย ธนกร วงศ์สว่าง", gender: "M" },
+                        { id: "1005", name: "เด็กหญิง ปรียาภรณ์ มั่นคง", gender: "F" }
+                    ];
+                    saveGlobalRosterToLocalStorage(state.globalRoster);
+                }
+            } catch (e) {
+                state.globalRoster = [];
+            }
+        }
+
+        function saveGlobalRosterToLocalStorage(roster) {
+            try {
+                localStorage.setItem(LOCAL_STORAGE_KEY_GLOBAL_ROSTER, JSON.stringify(roster));
+            } catch (e) {}
+        }
+
         function loadClassesFromLocalStorage() {
             try {
                 const saved = localStorage.getItem(LOCAL_STORAGE_KEY_CLASSES);
                 if (saved) {
                     state.classes = JSON.parse(saved);
                 } else {
-                    // Seed initial demo classes if entirely empty
                     state.classes = [
-                        {
-                            id: "class_demo_1",
-                            name: "ม.5/1 (ห้องเรียนวิทยาศาสตร์)",
-                            teacher: "ครูสมชาย ใจดี",
-                            students: [
-                                { id: "1001", name: "เด็กชาย กิตติพงษ์ สุขใจ", gender: "M" },
-                                { id: "1002", name: "เด็กชาย ณัฐวุฒิ มีมาก", gender: "M" },
-                                { id: "1003", name: "เด็กหญิง ชลธิชา เลิศอนันต์", gender: "F" },
-                                { id: "1004", name: "เด็กชาย ธนกร วงศ์สว่าง", gender: "M" },
-                                { id: "1005", name: "เด็กหญิง ปรียาภรณ์ มั่นคง", gender: "F" }
-                            ]
-                        },
-                        {
-                            id: "class_demo_2",
-                            name: "ชมรม STEM Robotics",
-                            teacher: "ครูอารีรัตน์ สายเทคโนโลยี",
-                            students: [
-                                { id: "2001", name: "เด็กชาย ภาณุพงศ์ ทองคำ", gender: "M" },
-                                { id: "2002", name: "เด็กหญิง กนกวรรณ ศรีสุข", gender: "F" },
-                                { id: "2003", name: "เด็กชาย วรเมธ จินดา", gender: "M" }
-                            ]
-                        }
+                        { id: "class_steam_week1", name: "Steam week1", teacher: "ครูสมชาย ใจดี" },
+                        { id: "class_steam_week2", name: "Steam week2", teacher: "ครูอารีรัตน์ สายเทคโนโลยี" }
                     ];
                     saveClassesToLocalStorage(state.classes);
                 }
             } catch (e) {
-                console.error("Local storage read error:", e);
                 state.classes = [];
             }
         }
@@ -1009,6 +954,30 @@
             } catch (e) {}
         }
 
+        /**
+         * Update Global Roster stats shown across the UI
+         */
+        function updateRosterUIStats() {
+            const list = state.globalRoster || [];
+            const mCount = list.filter(s => s.gender === 'M').length;
+            const fCount = list.filter(s => s.gender === 'F').length;
+
+            const topCount = document.getElementById('topRosterCount');
+            if (topCount) topCount.innerText = list.length;
+
+            const bannerTotal = document.getElementById('bannerTotalCount');
+            if (bannerTotal) bannerTotal.innerText = list.length;
+
+            const bannerMale = document.getElementById('bannerMaleCount');
+            if (bannerMale) bannerMale.innerText = `ชาย ${mCount}`;
+
+            const bannerFemale = document.getElementById('bannerFemaleCount');
+            if (bannerFemale) bannerFemale.innerText = `หญิง ${fCount}`;
+
+            const modalRosterCount = document.getElementById('modalGlobalRosterCount');
+            if (modalRosterCount) modalRosterCount.innerText = list.length;
+        }
+
         /* ================= 5. DASHBOARD CONTROLLERS (VIEW 1) ================= */
         function renderDashboard() {
             const grid = document.getElementById('classListGrid');
@@ -1028,11 +997,11 @@
                 emptyState.classList.add('hidden');
             }
 
-            state.classes.forEach((cls) => {
-                const totalStudents = cls.students ? cls.students.length : 0;
-                const mCount = cls.students ? cls.students.filter(s => s.gender === 'M').length : 0;
-                const fCount = cls.students ? cls.students.filter(s => s.gender === 'F').length : 0;
+            const totalGlobal = state.globalRoster.length;
+            const mCount = state.globalRoster.filter(s => s.gender === 'M').length;
+            const fCount = state.globalRoster.filter(s => s.gender === 'F').length;
 
+            state.classes.forEach((cls) => {
                 const card = document.createElement('div');
                 card.className = "bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all p-5 flex flex-col justify-between space-y-4 cursor-pointer hover:border-indigo-300 group";
                 card.onclick = () => openClassAttendance(cls.id);
@@ -1041,17 +1010,9 @@
                     <div class="space-y-2">
                         <div class="flex justify-between items-start gap-2">
                             <h4 class="font-bold text-slate-900 text-base leading-snug group-hover:text-indigo-600 transition-colors">${escapeHtml(cls.name)}</h4>
-                            <div class="flex items-center gap-1">
-                                <button onclick="event.stopPropagation(); window.appActions.openImportModal('${cls.id}')" class="text-slate-400 hover:text-emerald-600 p-1.5 rounded-lg hover:bg-emerald-50 transition" title="อิมพอร์ตรายชื่อเพิ่มในห้องนี้">
-                                    <i data-lucide="file-up" class="w-4 h-4"></i>
-                                </button>
-                                <button onclick="event.stopPropagation(); window.appActions.openRosterModal('${cls.id}')" class="text-slate-400 hover:text-indigo-600 p-1.5 rounded-lg hover:bg-indigo-50 transition" title="จัดการรายชื่อนักเรียนถาวร">
-                                    <i data-lucide="users" class="w-4 h-4"></i>
-                                </button>
-                                <button onclick="event.stopPropagation(); window.appActions.deleteClass('${cls.id}')" class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition" title="ลบชั้นเรียน">
-                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
-                                </button>
-                            </div>
+                            <button onclick="event.stopPropagation(); window.appActions.deleteClass('${cls.id}')" class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition" title="ลบชั้นเรียน">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
                         </div>
                         <p class="text-xs text-slate-500 flex items-center gap-1.5">
                             <i data-lucide="user" class="w-3.5 h-3.5 text-indigo-500"></i> ${escapeHtml(cls.teacher || 'ไม่ระบุผู้ดูแล')}
@@ -1059,8 +1020,9 @@
                     </div>
 
                     <div class="pt-3 border-t border-slate-100 flex justify-between items-center text-xs">
-                        <div class="text-slate-600 font-medium">
-                            นักเรียน <span class="font-bold text-indigo-600">${totalStudents}</span> คน 
+                        <div class="text-slate-600 font-medium flex items-center gap-1">
+                            <i data-lucide="users" class="w-3.5 h-3.5 text-emerald-600"></i>
+                            นักเรียน <span class="font-bold text-slate-800">${totalGlobal}</span> คน 
                             <span class="text-[11px] text-slate-400">(${mCount} ช / ${fCount} ญ)</span>
                         </div>
                         <span class="text-indigo-600 font-semibold flex items-center gap-1 group-hover:translate-x-1 transition-transform">
@@ -1075,7 +1037,6 @@
         }
 
         function showDashboardView() {
-            // Unsubscribe active class listener
             if (state.unsubscribeAttendance) {
                 state.unsubscribeAttendance();
                 state.unsubscribeAttendance = null;
@@ -1086,87 +1047,16 @@
             renderDashboard();
         }
 
-        /* ================= 6. CREATE CLASS LOGIC (VIEW 2 & PERSISTENCE) ================= */
+        /* ================= 6. CREATE CLASS LOGIC (NO STUDENT INPUTS) ================= */
         function openCreateClassModal() {
             document.getElementById('createClassModal').classList.remove('hidden');
-            updateParsedPreview();
+            updateRosterUIStats();
+            document.getElementById('newClassName').focus();
         }
 
         function closeCreateClassModal() {
             document.getElementById('createClassModal').classList.add('hidden');
             document.getElementById('createClassForm').reset();
-            updateParsedPreview();
-        }
-
-        function updateParsedPreview() {
-            const raw = document.getElementById('rawStudentList').value.trim();
-            const badge = document.getElementById('parsedStudentPreview');
-            if (!raw) {
-                badge.innerText = 'ตรวจพบ 0 คน';
-                badge.className = 'text-[11px] font-medium text-slate-400 bg-slate-100 px-2 py-0.5 rounded-md';
-                return;
-            }
-
-            const parsed = parseStudentRosterText(raw);
-            const mCount = parsed.filter(s => s.gender === 'M').length;
-            const fCount = parsed.filter(s => s.gender === 'F').length;
-
-            badge.innerText = `ตรวจพบ ${parsed.length} คน (ชาย ${mCount} / หญิง ${fCount})`;
-            badge.className = 'text-[11px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-md';
-        }
-
-        function parseStudentRosterText(rawText) {
-            const lines = rawText.split('\n');
-            const students = [];
-
-            lines.forEach((line, idx) => {
-                const trimmed = line.trim();
-                if (!trimmed) return;
-
-                let parts = trimmed.includes('\t') ? trimmed.split('\t') : trimmed.split(/[,;]/);
-                parts = parts.map(p => p.trim());
-
-                let id = '';
-                let name = '';
-                let gender = 'M';
-
-                if (parts.length >= 3) {
-                    id = parts[0];
-                    name = parts[1];
-                    const gRaw = parts[2].toUpperCase();
-                    gender = (gRaw === 'F' || gRaw === 'หญิง' || gRaw === 'ญ') ? 'F' : 'M';
-                } else if (parts.length === 2) {
-                    if (/^\d+$/.test(parts[0])) {
-                        id = parts[0];
-                        name = parts[1];
-                    } else {
-                        id = String(1001 + idx);
-                        name = parts[0];
-                        const gRaw = parts[1].toUpperCase();
-                        gender = (gRaw === 'F' || gRaw === 'หญิง' || gRaw === 'ญ') ? 'F' : 'M';
-                    }
-                } else {
-                    id = String(1001 + idx);
-                    name = parts[0];
-                }
-
-                // If gender wasn't explicitly F, infer from Thai title prefixes
-                if (gender === 'M') {
-                    if (name.startsWith('เด็กหญิง') || name.startsWith('ด.ญ.') || name.startsWith('นางสาว') || name.startsWith('น.ส.') || name.startsWith('นาง')) {
-                        gender = 'F';
-                    }
-                }
-
-                if (name) {
-                    students.push({
-                        id: id || String(1001 + idx),
-                        name: name,
-                        gender: gender
-                    });
-                }
-            });
-
-            return students;
         }
 
         async function handleCreateClass(e) {
@@ -1174,53 +1064,47 @@
             const submitBtn = document.getElementById('btnSubmitCreateClass');
             const name = document.getElementById('newClassName').value.trim();
             const teacher = document.getElementById('newTeacherName').value.trim();
-            const rawStudents = document.getElementById('rawStudentList').value.trim();
 
             if (!name) return;
 
-            const students = parseStudentRosterText(rawStudents);
             const classId = 'class_' + Date.now();
-
             const newClassData = {
                 id: classId,
                 name: name,
                 teacher: teacher || 'ครูผู้ดูแล',
-                students: students, // PERMANENT ROSTER STORED IN CLASS DOCUMENT
                 createdAt: new Date().toISOString()
             };
 
             submitBtn.disabled = true;
-            submitBtn.innerText = "กำลังบันทึก...";
+            submitBtn.innerText = "กำลังสร้าง...";
 
             try {
                 if (dbInstance && isFirebaseConnected) {
-                    // Save to Firestore: classes/{classId}
                     await setDoc(doc(dbInstance, "classes", classId), {
                         name: newClassData.name,
                         teacher: newClassData.teacher,
-                        students: newClassData.students,
                         createdAt: serverTimestamp(),
                         updatedAt: serverTimestamp()
                     });
                 } else {
-                    // Local fallback
                     state.classes.push(newClassData);
                     saveClassesToLocalStorage(state.classes);
                     renderDashboard();
                 }
 
                 closeCreateClassModal();
-                showToast(`สร้างชั้นเรียน "${name}" พร้อมรายชื่อถาวร ${students.length} คนเรียบร้อยแล้ว`);
+                showToast(`สร้างชั้นเรียน "${name}" เรียบร้อยแล้ว พร้อมเช็คชื่อทันที`);
+                openClassAttendance(classId);
             } catch (err) {
-                console.error("Error creating class in Firebase:", err);
+                console.error("Error creating class:", err);
                 state.classes.push(newClassData);
                 saveClassesToLocalStorage(state.classes);
                 closeCreateClassModal();
-                renderDashboard();
-                showToast(`บันทึกชั้นเรียนในเครื่องเรียบร้อยแล้ว (ออฟไลน์)`);
+                openClassAttendance(classId);
+                showToast(`สร้างชั้นเรียนในเครื่องสำเร็จ (ออฟไลน์)`);
             } finally {
                 submitBtn.disabled = false;
-                submitBtn.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i> สร้างชั้นเรียนและบันทึก`;
+                submitBtn.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i> สร้างชั้นเรียน`;
                 lucide.createIcons();
             }
         }
@@ -1229,7 +1113,7 @@
             const cls = state.classes.find(c => c.id === classId);
             const className = cls ? cls.name : 'ชั้นเรียนนี้';
 
-            if (!confirm(`คุณแน่ใจหรือไม่ว่าต้องการลบ "${className}"?\nข้อมูลรายชื่อและประวัติการเช็คชื่อทั้งหมดจะถูกลบ`)) {
+            if (!confirm(`คุณแน่ใจหรือไม่ว่าต้องการลบ "${className}"?\nประวัติการเช็คชื่อของห้องนี้จะถูกลบ (รายชื่อส่วนกลางยังคงอยู่)`)) {
                 return;
             }
 
@@ -1251,46 +1135,9 @@
             }
         }
 
-        /* ================= 7. IMPORT ROSTER LOGIC & GENDER SEGMENTATION (FEATURE & BUG FIX) ================= */
-
-        /**
-         * Open Import Modal with dynamic target class dropdown
-         */
-        function openImportModal(preferredClassId = null) {
-            const modal = document.getElementById('importRosterModal');
-            const select = document.getElementById('importTargetClassSelect');
-            select.innerHTML = '';
-
-            // Add existing classes
-            if (state.classes.length === 0) {
-                const optNone = document.createElement('option');
-                optNone.value = "__new__";
-                optNone.innerText = "+ สร้างเป็นชั้นเรียนใหม่จากไฟล์นี้";
-                select.appendChild(optNone);
-            } else {
-                state.classes.forEach(c => {
-                    const opt = document.createElement('option');
-                    opt.value = c.id;
-                    opt.innerText = `${c.name} (มีอยู่แล้ว ${c.students ? c.students.length : 0} คน)`;
-                    select.appendChild(opt);
-                });
-
-                // Add option to create new class from file
-                const optNew = document.createElement('option');
-                optNew.value = "__new__";
-                optNew.innerText = "+ สร้างเป็นชั้นเรียนใหม่จากไฟล์นี้";
-                select.appendChild(optNew);
-            }
-
-            // Pre-select current class or preferred class
-            const targetId = preferredClassId || state.currentClassId;
-            if (targetId && state.classes.some(c => c.id === targetId)) {
-                select.value = targetId;
-            }
-
-            handleImportTargetChange();
-
-            // Reset file and preview state
+        /* ================= 7. SINGLE ENTRY POINT: IMPORT GLOBAL ROSTER (EXCEL / CSV) ================= */
+        function openImportModal() {
+            const modal = document.getElementById('importModal');
             document.getElementById('importFileInput').value = '';
             document.getElementById('importFilePrompt').innerText = 'คลิกเพื่อเลือกไฟล์ หรือลากไฟล์มาวางที่นี่';
             document.getElementById('importPreviewSection').classList.add('hidden');
@@ -1302,21 +1149,11 @@
         }
 
         function closeImportModal() {
-            document.getElementById('importRosterModal').classList.add('hidden');
-        }
-
-        function handleImportTargetChange() {
-            const select = document.getElementById('importTargetClassSelect');
-            const newFields = document.getElementById('importNewClassFields');
-            if (select.value === '__new__') {
-                newFields.classList.remove('hidden');
-            } else {
-                newFields.classList.add('hidden');
-            }
+            document.getElementById('importModal').classList.add('hidden');
         }
 
         /**
-         * Parses Excel (.xlsx, .xls) or CSV/TXT file and performs automatic Gender Segmentation
+         * File parsing with SheetJS and intelligent Gender Segmentation
          */
         async function handleFileSelected(event) {
             const file = event.target.files ? event.target.files[0] : null;
@@ -1339,9 +1176,8 @@
                     const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
                     parsedStudents = extractStudentsFrom2DArray(rows);
                 } else {
-                    // CSV or Text file
                     const text = await file.text();
-                    parsedStudents = parseStudentRosterText(text);
+                    parsedStudents = parseCSVOrText(text);
                 }
 
                 if (parsedStudents.length === 0) {
@@ -1358,13 +1194,9 @@
             }
         }
 
-        /**
-         * Extracts students from 2D array (from Excel sheet) with smart header detection and gender segmentation
-         */
         function extractStudentsFrom2DArray(rows) {
             if (!rows || rows.length === 0) return [];
 
-            // Detect header row (first 10 rows)
             let headerRowIndex = -1;
             let colId = -1;
             let colName = -1;
@@ -1401,7 +1233,6 @@
                     if (colName >= 0 && row[colName] !== undefined) name = String(row[colName]).trim();
                     if (colGender >= 0 && row[colGender] !== undefined) genderRaw = String(row[colGender]).trim();
                 } else {
-                    // Fallback positional detection: Col 0 = ID or Name, Col 1 = Name or Gender
                     id = String(row[0] ?? '').trim();
                     name = String(row[1] ?? '').trim();
                     genderRaw = String(row[2] ?? '').trim();
@@ -1410,7 +1241,7 @@
 
                 if (!name) continue;
 
-                // GENDER SEGMENTATION LOGIC (แยกเพศ ชาย-หญิง)
+                // GENDER SEGMENTATION (แยกเพศ ชาย-หญิง)
                 let gender = 'M';
                 const gUpper = genderRaw.toUpperCase();
 
@@ -1419,7 +1250,6 @@
                 } else if (gUpper === 'M' || gUpper === 'ชาย' || gUpper === 'ช' || gUpper === 'MALE') {
                     gender = 'M';
                 } else {
-                    // Auto-infer from Thai Title prefixes
                     if (name.startsWith('เด็กหญิง') || name.startsWith('ด.ญ.') || name.startsWith('นางสาว') || name.startsWith('น.ส.') || name.startsWith('นาง')) {
                         gender = 'F';
                     } else if (name.startsWith('เด็กชาย') || name.startsWith('ด.ช.') || name.startsWith('นาย')) {
@@ -1437,9 +1267,55 @@
             return students;
         }
 
-        /**
-         * Render live preview table and gender distribution badges
-         */
+        function parseCSVOrText(rawText) {
+            const lines = rawText.split('\n');
+            const students = [];
+
+            lines.forEach((line, idx) => {
+                const trimmed = line.trim();
+                if (!trimmed) return;
+
+                let parts = trimmed.includes('\t') ? trimmed.split('\t') : trimmed.split(/[,;]/);
+                parts = parts.map(p => p.trim());
+
+                let id = '';
+                let name = '';
+                let gender = 'M';
+
+                if (parts.length >= 3) {
+                    id = parts[0];
+                    name = parts[1];
+                    const gRaw = parts[2].toUpperCase();
+                    gender = (gRaw === 'F' || gRaw === 'หญิง' || gRaw === 'ญ') ? 'F' : 'M';
+                } else if (parts.length === 2) {
+                    if (/^\d+$/.test(parts[0])) {
+                        id = parts[0];
+                        name = parts[1];
+                    } else {
+                        id = String(1001 + idx);
+                        name = parts[0];
+                        const gRaw = parts[1].toUpperCase();
+                        gender = (gRaw === 'F' || gRaw === 'หญิง' || gRaw === 'ญ') ? 'F' : 'M';
+                    }
+                } else {
+                    id = String(1001 + idx);
+                    name = parts[0];
+                }
+
+                if (gender === 'M') {
+                    if (name.startsWith('เด็กหญิง') || name.startsWith('ด.ญ.') || name.startsWith('นางสาว') || name.startsWith('น.ส.') || name.startsWith('นาง')) {
+                        gender = 'F';
+                    }
+                }
+
+                if (name) {
+                    students.push({ id, name, gender });
+                }
+            });
+
+            return students;
+        }
+
         function renderImportPreview(students) {
             const previewSection = document.getElementById('importPreviewSection');
             const totalBadge = document.getElementById('previewTotalBadge');
@@ -1457,7 +1333,6 @@
             femaleBadge.innerText = `หญิง ♀ ${fCount} คน`;
 
             tbody.innerHTML = '';
-            // Show preview of first 30 rows
             students.slice(0, 30).forEach((s, idx) => {
                 const tr = document.createElement('tr');
                 tr.className = "hover:bg-slate-50";
@@ -1482,17 +1357,14 @@
         }
 
         /**
-         * CONFIRM IMPORT (CRITICAL BUG FIX):
-         * Ensures operations are strictly scoped to the selected classId.
-         * Merging or appending to Class B will NEVER delete or modify Class A!
+         * Confirm and save the imported roster as the CENTRAL GLOBAL ROSTER
          */
-        async function confirmImportRoster() {
-            const select = document.getElementById('importTargetClassSelect');
-            const mode = document.querySelector('input[name="importMode"]:checked').value; // 'merge' or 'replace'
+        async function confirmImportGlobalRoster() {
+            const mode = document.querySelector('input[name="importMode"]:checked').value;
             const confirmBtn = document.getElementById('btnConfirmImport');
 
             if (!state.parsedImportStudents || state.parsedImportStudents.length === 0) {
-                alert("กรุณาเลือกไฟล์ที่มีข้อมูลนักเรียน");
+                alert("กรุณาเลือกไฟล์รายชื่อนักเรียน");
                 return;
             }
 
@@ -1500,103 +1372,49 @@
             confirmBtn.innerText = "กำลังบันทึก...";
 
             try {
-                let targetClassId = select.value;
-                let targetClassName = "";
+                let finalRoster = [];
 
-                if (targetClassId === '__new__') {
-                    // Create New Class from imported file
-                    const newName = document.getElementById('importNewClassName').value.trim();
-                    const newTeacher = document.getElementById('importNewTeacherName').value.trim();
-                    if (!newName) {
-                        alert("กรุณาระบุชื่อชั้นเรียนใหม่");
-                        confirmBtn.disabled = false;
-                        confirmBtn.innerText = "ยืนยันการนำเข้าข้อมูล";
-                        return;
-                    }
-
-                    targetClassId = 'class_' + Date.now();
-                    targetClassName = newName;
-
-                    const newClassData = {
-                        id: targetClassId,
-                        name: newName,
-                        teacher: newTeacher || 'ครูผู้ดูแล',
-                        students: state.parsedImportStudents, // Scoped to this new class
-                        createdAt: new Date().toISOString()
-                    };
-
-                    if (dbInstance && isFirebaseConnected) {
-                        await setDoc(doc(dbInstance, "classes", targetClassId), {
-                            name: newClassData.name,
-                            teacher: newClassData.teacher,
-                            students: newClassData.students,
-                            createdAt: serverTimestamp(),
-                            updatedAt: serverTimestamp()
-                        });
-                    } else {
-                        state.classes.push(newClassData);
-                        saveClassesToLocalStorage(state.classes);
-                        renderDashboard();
-                    }
+                if (mode === 'merge') {
+                    const studentMap = new Map();
+                    state.globalRoster.forEach(s => studentMap.set(String(s.id), s));
+                    state.parsedImportStudents.forEach(s => studentMap.set(String(s.id), s));
+                    finalRoster = Array.from(studentMap.values());
                 } else {
-                    // Update existing class (SCOPED PER CLASS ID)
-                    const existingClass = state.classes.find(c => c.id === targetClassId);
-                    if (!existingClass) throw new Error("ไม่พบชั้นเรียนที่เลือก");
+                    finalRoster = state.parsedImportStudents;
+                }
 
-                    targetClassName = existingClass.name;
-                    let finalStudents = [];
+                // Update Local State
+                state.globalRoster = finalRoster;
+                saveGlobalRosterToLocalStorage(finalRoster);
+                updateRosterUIStats();
+                renderDashboard();
 
-                    if (mode === 'merge') {
-                        // Append & Merge: Map by ID to prevent duplicate IDs, update existing info, append new students
-                        const studentMap = new Map();
-                        (existingClass.students || []).forEach(s => studentMap.set(String(s.id), s));
-                        state.parsedImportStudents.forEach(s => studentMap.set(String(s.id), s));
-                        finalStudents = Array.from(studentMap.values());
-                    } else {
-                        // Replace: Replace only for this class
-                        finalStudents = state.parsedImportStudents;
-                    }
-
-                    // Update local state for this class only
-                    existingClass.students = finalStudents;
-
-                    if (dbInstance && isFirebaseConnected) {
-                        // Crucial: Update ONLY doc(classes, targetClassId). Other classes remain 100% untouched!
-                        await setDoc(doc(dbInstance, "classes", targetClassId), {
-                            students: finalStudents,
-                            updatedAt: serverTimestamp()
-                        }, { merge: true });
-                    } else {
-                        saveClassesToLocalStorage(state.classes);
-                        renderDashboard();
-                    }
+                // Save to Firestore: system/globalRoster
+                if (dbInstance && isFirebaseConnected) {
+                    await setDoc(doc(dbInstance, "system", "globalRoster"), {
+                        students: finalRoster,
+                        totalCount: finalRoster.length,
+                        updatedAt: serverTimestamp()
+                    });
                 }
 
                 closeImportModal();
-                const mCount = state.parsedImportStudents.filter(s => s.gender === 'M').length;
-                const fCount = state.parsedImportStudents.filter(s => s.gender === 'F').length;
-                showToast(`นำเข้ารายชื่อใน "${targetClassName}" สำเร็จ! (${state.parsedImportStudents.length} คน: ช ${mCount} / ญ ${fCount})`);
+                showToast(`บันทึกรายชื่อส่วนกลาง ${finalRoster.length} คนเรียบร้อยแล้ว ทุกชั้นเรียนจะใช้รายชื่อนี้โดยอัตโนมัติ`);
 
-                // If currently viewing this class in Attendance View, re-render immediately
-                if (state.currentClassId === targetClassId) {
-                    const activeCls = state.classes.find(c => c.id === targetClassId);
-                    document.getElementById('headerStudentCount').innerText = activeCls.students.length;
+                if (state.currentClassId) {
                     renderAttendanceTable();
                     updateStatsAndSummary();
                 }
             } catch (err) {
-                console.error("Import error:", err);
-                alert("เกิดข้อผิดพลาดในการนำเข้า: " + err.message);
+                console.error("Save global roster error:", err);
+                alert("เกิดข้อผิดพลาดในการบันทึก: " + err.message);
             } finally {
                 confirmBtn.disabled = false;
-                confirmBtn.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i> <span>ยืนยันการนำเข้าข้อมูล</span>`;
+                confirmBtn.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i> <span>บันทึกลงฐานข้อมูลส่วนกลาง</span>`;
                 lucide.createIcons();
             }
         }
 
-        /**
-         * Download Excel (.xlsx) template for teachers
-         */
         function downloadSampleExcelTemplate() {
             if (typeof XLSX === 'undefined') {
                 alert("ไลบรารี XLSX กำลังโหลด กรุณาลองใหม่อีกครั้ง");
@@ -1615,7 +1433,7 @@
             const wb = XLSX.utils.book_new();
             const ws = XLSX.utils.aoa_to_sheet(wsData);
             XLSX.utils.book_append_sheet(wb, ws, "รายชื่อนักเรียน");
-            XLSX.writeFile(wb, "แบบฟอร์มนำเข้ารายชื่อนักเรียน.xlsx");
+            XLSX.writeFile(wb, "แบบฟอร์มรายชื่อนักเรียนส่วนกลาง.xlsx");
             showToast("ดาวน์โหลดตัวอย่างไฟล์ Excel เรียบร้อยแล้ว");
         }
 
@@ -1627,13 +1445,19 @@
 
             document.getElementById('currentClassName').innerText = cls.name;
             document.getElementById('currentTeacherName').innerText = cls.teacher || 'ครูผู้ดูแล';
-            document.getElementById('headerStudentCount').innerText = cls.students ? cls.students.length : 0;
+
+            const total = state.globalRoster.length;
+            const male = state.globalRoster.filter(s => s.gender === 'M').length;
+            const female = state.globalRoster.filter(s => s.gender === 'F').length;
+
+            document.getElementById('headerStudentCount').innerText = total;
+            document.getElementById('headerMaleCount').innerText = `ชาย ${male}`;
+            document.getElementById('headerFemaleCount').innerText = `หญิง ${female}`;
             document.getElementById('attendanceDate').value = state.selectedDate;
 
             document.getElementById('dashboardView').classList.add('hidden');
             document.getElementById('attendanceView').classList.remove('hidden');
 
-            // Hook real-time attendance listener for current class and date
             setupAttendanceRealtimeListener(classId, state.selectedDate);
             lucide.createIcons();
         }
@@ -1692,13 +1516,12 @@
         }
 
         async function markAllPresent() {
-            const cls = state.classes.find(c => c.id === state.currentClassId);
-            if (!cls || !cls.students || cls.students.length === 0) {
-                showToast("ยังไม่มีรายชื่อนักเรียนในห้องนี้");
+            if (!state.globalRoster || state.globalRoster.length === 0) {
+                showToast("ยังไม่มีรายชื่อนักเรียนในระบบส่วนกลาง กรุณาอิมพอร์ตก่อน");
                 return;
             }
 
-            cls.students.forEach(s => {
+            state.globalRoster.forEach(s => {
                 state.currentAttendanceRecords[s.id] = 'present';
             });
 
@@ -1722,16 +1545,16 @@
             }
         }
 
+        /**
+         * Renders the attendance table using the CENTRAL GLOBAL ROSTER
+         */
         function renderAttendanceTable() {
-            const cls = state.classes.find(c => c.id === state.currentClassId);
-            if (!cls) return;
-
             const tbody = document.getElementById('studentTableBody');
             const emptyState = document.getElementById('emptyState');
             const searchVal = state.searchQuery.toLowerCase().trim();
 
             tbody.innerHTML = '';
-            const studentsList = cls.students || [];
+            const studentsList = state.globalRoster || [];
 
             const filtered = studentsList.filter(student => {
                 const status = getStudentStatus(student.id);
@@ -1804,170 +1627,12 @@
             });
         }
 
-        async function addNewStudentPrompt() {
-            const cls = state.classes.find(c => c.id === state.currentClassId);
-            if (!cls) return;
-
-            const name = prompt("ระบุ ชื่อ-นามสกุล นักเรียนใหม่:");
-            if (!name) return;
-
-            const id = prompt("ระบุ รหัสประจำตัวนักเรียน:", String(1000 + (cls.students ? cls.students.length + 1 : 1)));
-            if (!id) return;
-
-            const genderInput = prompt("ระบุเพศ (M = ชาย / F = หญิง):", "M");
-            const gender = (genderInput && (genderInput.toUpperCase() === 'F' || genderInput === 'หญิง' || genderInput === 'ญ')) ? 'F' : 'M';
-
-            await addPermanentStudent(cls.id, { id: id.trim(), name: name.trim(), gender: gender });
-        }
-
-        async function addPermanentStudent(classId, studentObj) {
-            const cls = state.classes.find(c => c.id === classId);
-            if (!cls) return;
-
-            if (!cls.students) cls.students = [];
-            if (cls.students.some(s => s.id === studentObj.id)) {
-                alert(`รหัสประจำตัว ${studentObj.id} มีอยู่ในห้องนี้แล้ว กรุณาใช้รหัสอื่น`);
-                return;
-            }
-
-            cls.students.push(studentObj);
-
-            if (dbInstance && isFirebaseConnected) {
-                try {
-                    await setDoc(doc(dbInstance, "classes", classId), {
-                        students: cls.students,
-                        updatedAt: serverTimestamp()
-                    }, { merge: true });
-                } catch (err) {
-                    console.error("Failed to add permanent student in Firebase:", err);
-                }
-            } else {
-                saveClassesToLocalStorage(state.classes);
-            }
-
-            document.getElementById('headerStudentCount').innerText = cls.students.length;
-            renderAttendanceTable();
-            updateStatsAndSummary();
-            renderRosterModalTable(classId);
-            showToast(`เพิ่ม "${studentObj.name}" เข้าสู่บัญชีถาวรของห้องเรียบร้อยแล้ว`);
-        }
-
-        async function removePermanentStudent(classId, studentId) {
-            const cls = state.classes.find(c => c.id === classId);
-            if (!cls || !cls.students) return;
-
-            const student = cls.students.find(s => s.id === studentId);
-            if (!confirm(`ต้องการลบ "${student ? student.name : studentId}" ออกจากบัญชีรายชื่อถาวรของห้องเรียนนี้หรือไม่?`)) {
-                return;
-            }
-
-            cls.students = cls.students.filter(s => s.id !== studentId);
-
-            if (dbInstance && isFirebaseConnected) {
-                try {
-                    await setDoc(doc(dbInstance, "classes", classId), {
-                        students: cls.students,
-                        updatedAt: serverTimestamp()
-                    }, { merge: true });
-                } catch (err) {
-                    console.error("Failed to delete student from Firebase:", err);
-                }
-            } else {
-                saveClassesToLocalStorage(state.classes);
-            }
-
-            document.getElementById('headerStudentCount').innerText = cls.students.length;
-            renderAttendanceTable();
-            updateStatsAndSummary();
-            renderRosterModalTable(classId);
-            showToast(`ลบนักเรียนออกจากบัญชีถาวรเรียบร้อยแล้ว`);
-        }
-
-        /* ================= 9. MANAGE ROSTER MODAL CONTROLLERS ================= */
-        function openRosterModal(targetClassId) {
-            const classId = targetClassId || state.currentClassId;
-            if (!classId) return;
-
-            activeRosterClassId = classId;
-            window.activeRosterClassId = classId;
-            const cls = state.classes.find(c => c.id === classId);
-            if (!cls) return;
-
-            document.getElementById('rosterModalClassName').innerText = cls.name;
-            document.getElementById('manageRosterModal').classList.remove('hidden');
-            renderRosterModalTable(classId);
-            lucide.createIcons();
-        }
-
-        function closeRosterModal() {
-            document.getElementById('manageRosterModal').classList.add('hidden');
-            activeRosterClassId = null;
-            window.activeRosterClassId = null;
-        }
-
-        function renderRosterModalTable(classId) {
-            const cls = state.classes.find(c => c.id === classId);
-            if (!cls) return;
-
-            const tbody = document.getElementById('rosterTableBody');
-            const count = document.getElementById('rosterCount');
-            tbody.innerHTML = '';
-
-            const list = cls.students || [];
-            count.innerText = list.length;
-
-            if (list.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400">ยังไม่มีรายชื่อนักเรียนในห้องนี้</td></tr>`;
-                return;
-            }
-
-            list.forEach((s, idx) => {
-                const tr = document.createElement('tr');
-                tr.className = "hover:bg-slate-50 transition";
-                tr.innerHTML = `
-                    <td class="py-2 px-3 text-center text-slate-400 font-mono">${idx + 1}</td>
-                    <td class="py-2 px-3 font-mono font-semibold text-slate-700">${escapeHtml(s.id)}</td>
-                    <td class="py-2 px-3 font-medium text-slate-900">${escapeHtml(s.name)}</td>
-                    <td class="py-2 px-3 text-center">
-                        <span class="text-[11px] font-semibold px-2 py-0.5 rounded ${s.gender === 'M' ? 'bg-blue-50 text-blue-600' : 'bg-pink-50 text-pink-600'}">
-                            ${s.gender === 'M' ? 'ชาย ♂' : 'หญิง ♀'}
-                        </span>
-                    </td>
-                    <td class="py-2 px-3 text-center">
-                        <button onclick="window.appActions.removePermanentStudent('${classId}', '${s.id}')" class="text-rose-500 hover:text-rose-700 p-1 rounded hover:bg-rose-50 transition" title="ลบนักเรียนคนนี้">
-                            <i data-lucide="trash-2" class="w-4 h-4"></i>
-                        </button>
-                    </td>
-                `;
-                tbody.appendChild(tr);
-            });
-
-            lucide.createIcons();
-        }
-
-        function handleAddStudentToRoster(e) {
-            e.preventDefault();
-            const classId = activeRosterClassId || window.activeRosterClassId;
-            if (!classId) return;
-
-            const id = document.getElementById('rosterAddId').value.trim();
-            const name = document.getElementById('rosterAddName').value.trim();
-            const gender = document.getElementById('rosterAddGender').value;
-
-            if (!id || !name) return;
-
-            addPermanentStudent(classId, { id, name, gender });
-            document.getElementById('rosterAddId').value = '';
-            document.getElementById('rosterAddName').value = '';
-            document.getElementById('rosterAddId').focus();
-        }
-
-        /* ================= 10. STATS, SUMMARY REPORT & ANALYTICS ================= */
+        /* ================= 9. STATS, SUMMARY REPORT & ANALYTICS ================= */
         function updateStatsAndSummary() {
             const cls = state.classes.find(c => c.id === state.currentClassId);
             if (!cls) return;
 
-            const students = cls.students || [];
+            const students = state.globalRoster || [];
             const total = students.length;
             const male = students.filter(s => s.gender === 'M').length;
             const female = students.filter(s => s.gender === 'F').length;
@@ -2004,7 +1669,7 @@
             document.getElementById('statPercent').innerText = `เข้าเรียน ${percent}%`;
 
             // Formatted Summary Text
-            const summary = `📊 รายงานเช็คชื่อ: ${cls.name}\n📅 วันที่: ${state.selectedDate}\n👨‍🏫 ผู้บันทึก/ครู: ${cls.teacher || '-'}\n----------------------------------\nจำนวนนักเรียนทั้งหมด: ${total} คน (ชาย ${male} / หญิง ${female})\n✅ มาเรียน: ${present} คน\n⏰ มาสาย: ${late} คน\n📝 ลา: ${leave} คน (${leaveList.join(', ') || '-'})\n❌ ขาดเรียน: ${absent} คน (${absentList.join(', ') || '-'})\n❓ ยังไม่เช็คชื่อ: ${unmarked} คน\n----------------------------------\nคิดเป็นสัดส่วนการเข้าเรียน: ${percent}%`;
+            const summary = `📊 รายงานเช็คชื่อ: ${cls.name}\n📅 วันที่: ${state.selectedDate}\n👨‍🏫 ผู้บันทึก/ครู: ${cls.teacher || '-'}\n----------------------------------\nจำนวนนักเรียนทั้งหมด (ฐานข้อมูลส่วนกลาง): ${total} คน (ชาย ${male} / หญิง ${female})\n✅ มาเรียน: ${present} คน\n⏰ มาสาย: ${late} คน\n📝 ลา: ${leave} คน (${leaveList.join(', ') || '-'})\n❌ ขาดเรียน: ${absent} คน (${absentList.join(', ') || '-'})\n❓ ยังไม่เช็คชื่อ: ${unmarked} คน\n----------------------------------\nคิดเป็นสัดส่วนการเข้าเรียน: ${percent}%`;
 
             document.getElementById('summaryTextarea').value = summary;
 
@@ -2088,7 +1753,7 @@
             csvContent += `ชั้นเรียน,${cls.name},วันที่,${state.selectedDate},ครูผู้ดูแล,${cls.teacher || ''}\n\n`;
             csvContent += "ลำดับ,รหัสประจำตัว,ชื่อ - นามสกุล,เพศ,สถานะเช็คชื่อ\n";
 
-            (cls.students || []).forEach((s, idx) => {
+            (state.globalRoster || []).forEach((s, idx) => {
                 const st = getStudentStatus(s.id);
                 let stTxt = 'ยังไม่เช็คชื่อ';
                 if (st === 'present') stTxt = 'มา';
@@ -2110,7 +1775,7 @@
             showToast("ดาวน์โหลดไฟล์ CSV เรียบร้อยแล้ว");
         }
 
-        /* ================= 11. FIREBASE SETTINGS MODAL ================= */
+        /* ================= 10. FIREBASE SETTINGS MODAL ================= */
         function openConfigModal() {
             const modal = document.getElementById('configModal');
             const textarea = document.getElementById('firebaseConfigInput');
@@ -2148,7 +1813,7 @@
             }
         }
 
-        /* ================= 12. TOAST & UTILITIES ================= */
+        /* ================= 11. TOAST & UTILITIES ================= */
         function showToast(message) {
             const toast = document.getElementById('toast');
             document.getElementById('toastMsg').innerText = message;
@@ -2176,7 +1841,6 @@
             showDashboardView,
             openCreateClassModal,
             closeCreateClassModal,
-            updateParsedPreview,
             handleCreateClass,
             deleteClass,
             openClassAttendance,
@@ -2185,11 +1849,11 @@
             setTodayDate,
             setStatus,
             markAllPresent,
-            addNewStudentPrompt,
-            openRosterModal,
-            closeRosterModal,
-            handleAddStudentToRoster,
-            removePermanentStudent,
+            openImportModal,
+            closeImportModal,
+            handleFileSelected,
+            confirmImportGlobalRoster,
+            downloadSampleExcelTemplate,
             setFilter,
             handleSearch,
             copySummaryReport,
@@ -2197,13 +1861,7 @@
             openConfigModal,
             closeConfigModal,
             saveCustomFirebaseConfig,
-            resetToDefaultFirebaseConfig,
-            openImportModal,
-            closeImportModal,
-            handleImportTargetChange,
-            handleFileSelected,
-            confirmImportRoster,
-            downloadSampleExcelTemplate
+            resetToDefaultFirebaseConfig
         };
     </script>
 </body>
