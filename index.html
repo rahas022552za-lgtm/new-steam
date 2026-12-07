@@ -608,22 +608,21 @@
 
     <!-- ================= JAVASCRIPT & FIREBASE INTEGRATION LOGIC ================= -->
     <script type="module">
-        // Firebase Modular Web SDK v10 (CDN ES Modules)
+        // Firebase Web SDK v10 (Modular CDN)
         import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getAnalytics, isSupported as isAnalyticsSupported } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js";
         import {
             getFirestore,
             initializeFirestore,
             collection,
             doc,
-            setDoc,
-            getDocs,
-            getDoc,
-            deleteDoc,
             onSnapshot,
+            setDoc,
+            deleteDoc,
             serverTimestamp
         } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-        /* ================= 1. FIREBASE CONFIGURATION & INITIALIZATION ================= */
+        // Your web app's Firebase configuration
         const DEFAULT_FIREBASE_CONFIG = {
             apiKey: "AIzaSyCuQxWBDe3U_WIofxfC7XDIkGCUE41Knj4",
             authDomain: "steam-check-4ce37.firebaseapp.com",
@@ -653,6 +652,7 @@
         }
 
         let appInstance = null;
+        let analyticsInstance = null;
         let dbInstance = null;
         let isFirebaseConnected = false;
 
@@ -660,6 +660,20 @@
             const config = getActiveConfig();
             try {
                 appInstance = getApps().length === 0 ? initializeApp(config) : getApp();
+
+                // Initialize Analytics only if supported in the current browser context
+                if (config.measurementId) {
+                    isAnalyticsSupported()
+                        .then((supported) => {
+                            if (supported && appInstance) {
+                                analyticsInstance = getAnalytics(appInstance);
+                            }
+                        })
+                        .catch((err) => {
+                            console.warn("Firebase Analytics skipped:", err);
+                        });
+                }
+
                 // Use auto-detect long polling to ensure smooth connectivity on strict school firewalls
                 try {
                     dbInstance = initializeFirestore(appInstance, {
@@ -808,11 +822,32 @@
         /**
          * Subscribe to Firestore `classes` collection in real-time
          */
+        let connectionWatchdog = null;
+        let hasClassesSnapshot = false;
+
         function setupClassesRealtimeListener() {
             updateConnectionUI('connecting');
+            hasClassesSnapshot = false;
+            if (connectionWatchdog) clearTimeout(connectionWatchdog);
+
+            connectionWatchdog = setTimeout(() => {
+                if (!hasClassesSnapshot) {
+                    console.warn("Firestore connection timed out; falling back to local cache.");
+                    updateConnectionUI('local');
+                    if (state.globalRoster.length === 0) {
+                        loadGlobalRosterFromLocalStorage();
+                        updateRosterUIStats();
+                    }
+                    loadClassesFromLocalStorage();
+                    renderDashboard();
+                }
+            }, 4000);
+
             try {
                 const classesCol = collection(dbInstance, "classes");
                 state.unsubscribeClasses = onSnapshot(classesCol, (snapshot) => {
+                    hasClassesSnapshot = true;
+                    if (connectionWatchdog) clearTimeout(connectionWatchdog);
                     updateConnectionUI('connected');
                     const loaded = [];
                     snapshot.forEach(docSnap => {
@@ -831,12 +866,16 @@
                     saveClassesToLocalStorage(loaded);
                     renderDashboard();
                 }, (error) => {
+                    hasClassesSnapshot = true;
+                    if (connectionWatchdog) clearTimeout(connectionWatchdog);
                     console.error("Firestore onSnapshot error:", error);
                     updateConnectionUI('local');
                     loadClassesFromLocalStorage();
                     renderDashboard();
                 });
             } catch (err) {
+                hasClassesSnapshot = true;
+                if (connectionWatchdog) clearTimeout(connectionWatchdog);
                 console.error("Could not bind classes listener:", err);
                 updateConnectionUI('local');
                 loadClassesFromLocalStorage();
@@ -1010,7 +1049,7 @@
                     <div class="space-y-2">
                         <div class="flex justify-between items-start gap-2">
                             <h4 class="font-bold text-slate-900 text-base leading-snug group-hover:text-indigo-600 transition-colors">${escapeHtml(cls.name)}</h4>
-                            <button onclick="event.stopPropagation(); window.appActions.deleteClass('${cls.id}')" class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition" title="ลบชั้นเรียน">
+                            <button onclick="event.stopPropagation(); window.appActions.deleteClass('${escapeJsArg(cls.id)}')" class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition" title="ลบชั้นเรียน">
                                 <i data-lucide="trash-2" class="w-4 h-4"></i>
                             </button>
                         </div>
@@ -1086,6 +1125,10 @@
                         createdAt: serverTimestamp(),
                         updatedAt: serverTimestamp()
                     });
+                    if (!state.classes.some(c => c.id === classId)) {
+                        state.classes.push(newClassData);
+                        saveClassesToLocalStorage(state.classes);
+                    }
                 } else {
                     state.classes.push(newClassData);
                     saveClassesToLocalStorage(state.classes);
@@ -1274,6 +1317,10 @@
             lines.forEach((line, idx) => {
                 const trimmed = line.trim();
                 if (!trimmed) return;
+
+                if (idx === 0 && /ชื่อ|name|fullname|รหัส|studentid|ลำดับ/i.test(trimmed)) {
+                    return;
+                }
 
                 let parts = trimmed.includes('\t') ? trimmed.split('\t') : trimmed.split(/[,;]/);
                 parts = parts.map(p => p.trim());
@@ -1470,7 +1517,7 @@
         }
 
         function changeDateRelative(deltaDays) {
-            const current = new Date(state.selectedDate);
+            const current = new Date(state.selectedDate + 'T00:00:00');
             current.setDate(current.getDate() + deltaDays);
             
             const year = current.getFullYear();
@@ -1565,7 +1612,7 @@
                 if (state.currentFilter === 'unmarked' && status !== 'none') return false;
 
                 if (searchVal) {
-                    return student.name.toLowerCase().includes(searchVal) || student.id.toLowerCase().includes(searchVal);
+                    return String(student.name || '').toLowerCase().includes(searchVal) || String(student.id || '').toLowerCase().includes(searchVal);
                 }
                 return true;
             });
@@ -1611,13 +1658,13 @@
                     <td class="py-3 px-4 text-center">${badgeHTML}</td>
                     <td class="py-3 px-4 text-center">
                         <div class="inline-flex rounded-xl shadow-xs gap-1" role="group">
-                            <button onclick="window.appActions.setStatus('${student.id}', 'present')" 
+                            <button onclick="window.appActions.setStatus('${escapeJsArg(student.id)}', 'present')" 
                                 class="px-2.5 py-1.5 text-xs font-medium rounded-lg transition ${status === 'present' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-emerald-100 hover:text-emerald-800'}">มา</button>
-                            <button onclick="window.appActions.setStatus('${student.id}', 'late')" 
+                            <button onclick="window.appActions.setStatus('${escapeJsArg(student.id)}', 'late')" 
                                 class="px-2.5 py-1.5 text-xs font-medium rounded-lg transition ${status === 'late' ? 'bg-amber-500 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-amber-100 hover:text-amber-800'}">สาย</button>
-                            <button onclick="window.appActions.setStatus('${student.id}', 'leave')" 
+                            <button onclick="window.appActions.setStatus('${escapeJsArg(student.id)}', 'leave')" 
                                 class="px-2.5 py-1.5 text-xs font-medium rounded-lg transition ${status === 'leave' ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-blue-100 hover:text-blue-800'}">ลา</button>
-                            <button onclick="window.appActions.setStatus('${student.id}', 'absent')" 
+                            <button onclick="window.appActions.setStatus('${escapeJsArg(student.id)}', 'absent')" 
                                 class="px-2.5 py-1.5 text-xs font-medium rounded-lg transition ${status === 'absent' ? 'bg-rose-600 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-800'}">ขาด</button>
                         </div>
                     </td>
@@ -1834,6 +1881,10 @@
                 .replace(/>/g, "&gt;")
                 .replace(/"/g, "&quot;")
                 .replace(/'/g, "&#039;");
+        }
+
+        function escapeJsArg(text) {
+            return escapeHtml(String(text ?? '').replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
         }
 
         // Export actions to window for inline HTML onclick/onsubmit handlers
